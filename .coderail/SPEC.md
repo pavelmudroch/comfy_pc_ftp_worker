@@ -91,6 +91,8 @@ An operator runs one installation command from a Git clone or copied source tree
 39. Documentation must describe the reverse-proxy trust boundary, required network restriction, host prerequisites, persistent paths, installation, upgrade, backup/restore, asset provisioning, logs, health checks, and rollback.
 40. Legacy shared-hosting installers, worker ZIP generation, Windows launchers, backend security/login pages, public installer archives, and FTP runtime terminology must be removed after equivalent Linux deployment behavior is available.
 41. The repository must have explicit top-level boundaries for public web files, non-public PHP code, the render worker, ComfyUI integration, shared project definitions, container/deployment definitions, operator commands, and tests. Container build contexts must include only the components they require.
+42. `bin/test` must run the default automated suite on a conventional Linux machine without a GPU, NVIDIA software, ComfyUI, models, root access, or Podman. It must use temporary state and local fake services for external protocols.
+43. GPU and container-runtime acceptance checks must be explicit opt-in modes and must not make the default CPU-only suite fail or silently skip coverage.
 
 ## Implementation Decisions
 
@@ -118,7 +120,7 @@ These modules are intentionally deep: HTTP handlers and the main worker loop sho
 Use this target layout:
 
 ```text
-bin/                    Operator commands: install, build, start, stop, status, logs, check
+bin/                    Operator commands: install, build, start, stop, status, logs, check, test
 www/                    Web document root; only public PHP entry points and static assets
 web/
   src/                  Non-public PHP application and domain modules
@@ -176,6 +178,7 @@ The initial operator command set is:
 | `bin/status` | Show unit, container, listener, and readiness state |
 | `bin/logs` | Read component logs without exposing secrets |
 | `bin/check` | Read-only host, configuration, asset, network, and GPU preflight |
+| `bin/test` | Run CPU-only tests by default; opt into container or GPU acceptance modes |
 
 Commands must work regardless of the caller's current directory by resolving the repository root from their own path. Installation-only migration and cleanup operations remain internal helpers rather than additional public commands.
 
@@ -278,6 +281,11 @@ Each sequence step must leave the repository runnable and tested; removal of leg
 
 Tests should exercise observable contracts and failure behavior rather than private function structure.
 
+- `bin/test` is the required developer and CI entry point. Its default mode must run on ordinary Linux with PHP, Python, SQLite, and shell tooling only; it must not require a GPU, NVIDIA CDI, Podman, ComfyUI, model files, root privileges, or internet access.
+- The default suite must create all databases, uploads, outputs, logs, and process state under a temporary directory and remove them on success or failure.
+- Provide local fake HTTP/WebSocket implementations for the internal worker API, translation providers, and ComfyUI upload, prompt, queue, history, view, object-info, and cancellation endpoints. Fixtures must cover all four project contracts without executing inference.
+- `bin/test --containers` may run CPU-compatible image, listener-isolation, mount, and Quadlet/static smoke checks when Podman is available. It must fail with a clear prerequisite message when explicitly requested but unavailable.
+- `bin/test --gpu` is the separate target-host acceptance tier for NVIDIA CDI, pinned ComfyUI/custom nodes/models, and real renders. It must never run implicitly.
 - Add PHP unit tests for job-setting normalization, state transitions, project-definition validation, artifact path safety, retention/reference logic, and migration ordering.
 - Add PHP integration tests against a temporary SQLite database for single/batch creation, partial batch failure, pending edit, rerun, transactional claim, cancellation races, result upload, deletion, cleanup, shared visibility, and database-backed worker commands.
 - Add routing tests proving browser routes are available on the public listener and every worker/internal route is unavailable there.
@@ -300,7 +308,7 @@ Update `.coderail/test.map` as test files are introduced:
 - Container, Quadlet, installer, and environment examples map to deployment smoke/static checks.
 - Documentation-only changes remain path-independent unless executable examples are added.
 
-The final validation gate is a clean install and upgrade on the supported Linux/GPU baseline followed by successful renders for all four project definitions.
+Every ticket must pass the default CPU-only `bin/test` suite. The release validation gate additionally requires `bin/test --containers` and, on the supported Linux/GPU host, `bin/test --gpu` with successful renders for all four project definitions.
 
 ## Out of Scope
 
