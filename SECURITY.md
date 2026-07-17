@@ -4,20 +4,18 @@ Tento veřejný repozitář byl před publikací očištěn. / This public repos
 
 ## Co v repu NENÍ (a nikdy nesmí být)
 
-- `config.php` s reálným heslem (bcrypt hash) a `WORKER_TOKEN_PEPPER` — v repu je jen vzor `config.example.php`
-- SQLite databáze (`db.sqlite` + WAL/SHM soubory) — obsahuje uživatele, joby, hashe tokenů a IP adresy
-- obsah `cache/` (dashboard snapshoty obsahují prompty a stavy workerů)
-- vygenerovaná videa v `outputs/` a vstupní obrázky v `uploads/`
-- generované instalační/worker ZIPy v `downloads/` — **pozor, obsahují ostrý `config.php` a `db.sqlite`!**
+- External environment configuration containing `APP_LOGIN_PASSWORD_HASH` and `APP_WORKER_TOKEN_PEPPER`
+- SQLite database in `APP_STATE_DIR` (including WAL/SHM files)
+- Runtime cache, uploads, outputs, generated packages, and worker state in `APP_STATE_DIR`
 - jakékoliv worker tokeny (`pzwrk_…`) nebo pepper (`pzpep_…`)
 
 ## Po nasazení
 
-1. Vyplň vlastní `config.php` podle `config.example.php` (nové heslo, nový pepper).
-2. Spusť `install.php` a **hned ho smaž z FTP** — je nechráněný a každé spuštění
-   resetuje admin účet a smaže ostatní uživatele.
-3. Zkontroluj `security.php` — všechny kontroly citlivých cest musí hlásit 403/OK.
-4. Worker tokeny vydávej jen přes „Stáhnout worker ZIP“; staré revokuj v `security.php`.
+1. Copy `deploy/env.example` outside the source tree and replace every placeholder.
+2. Set a writable persistent `APP_STATE_DIR` outside the source tree.
+3. Serve only `www/` as the document root.
+4. Run `install.php` only for initialization, then remove its public entry point.
+5. Revoke obsolete worker tokens through `security.php`.
 
 ## Hlášení chyb
 

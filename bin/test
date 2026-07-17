@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repository_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+case "${1:-}" in
+    "")
+        ;;
+    --containers)
+        if ! command -v podman >/dev/null 2>&1; then
+            echo "bin/test --containers requires Podman." >&2
+            exit 2
+        fi
+        echo "Container acceptance tests are not available yet." >&2
+        exit 2
+        ;;
+    --gpu)
+        echo "GPU acceptance tests are not available yet." >&2
+        exit 2
+        ;;
+    *)
+        echo "Usage: bin/test [--containers|--gpu]" >&2
+        exit 2
+        ;;
+esac
+
+for command in php python3; do
+    if ! command -v "$command" >/dev/null 2>&1; then
+        echo "bin/test requires $command." >&2
+        exit 2
+    fi
+done
+
+temporary_state="$(mktemp -d "${TMPDIR:-/tmp}/comfy-render-test.XXXXXX")"
+trap 'rm -rf "$temporary_state"' EXIT
+
+export APP_STATE_DIR="$temporary_state/web-state"
+export APP_LOGIN_USERNAME="test-user"
+export APP_LOGIN_PASSWORD_HASH
+APP_LOGIN_PASSWORD_HASH="$(php -r 'echo password_hash("test-password", PASSWORD_DEFAULT);')"
+export APP_WORKER_TOKEN_PEPPER="test-worker-token-pepper-with-at-least-32-characters"
+export APP_AUTO_PURGE_FINISHED_AFTER_HOURS=48
+export APP_MAX_IMAGE_BYTES=62914560
+export APP_MAX_VIDEO_BYTES=2147483648
+export RENDER_WORKER_API_BASE="http://web-internal/api.php"
+export RENDER_WORKER_API_TOKEN="test-worker-token"
+export RENDER_WORKER_COMFY_BASE="http://comfyui:8188"
+export RENDER_WORKER_STATE_DIR="$temporary_state/worker-state"
+export RENDER_WORKER_WORKFLOW_DIR="$repository_root/projects/workflows"
+export RENDER_WORKER_WORKFLOW_URL=off
+export PYTHONDONTWRITEBYTECODE=1
+export PYTHONPATH="$repository_root/render-worker/src${PYTHONPATH:+:$PYTHONPATH}"
+
+find "$repository_root/www" "$repository_root/web/src" -type f -name '*.php' -print0 \
+    | xargs -0 -n1 php -l >/dev/null
+php "$repository_root/tests/web/test_configuration.php"
+php "$repository_root/tests/web/test_entrypoints.php"
+php "$repository_root/tests/web/test_migrations.php"
+python3 "$repository_root/tests/structure_test.py"
+python3 -m unittest discover -s "$repository_root/tests/render-worker"
+python3 "$repository_root/tests/http_test.py"

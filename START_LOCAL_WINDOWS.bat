@@ -31,5 +31,5 @@ if not errorlevel 1 (
   )
 )
 
-php -S 127.0.0.1:8788 -t .
+php -S 127.0.0.1:8788 -t www
 pause

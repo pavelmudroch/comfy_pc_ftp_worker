@@ -1,8 +1,4 @@
 # first '#' starts a Coderail comment, even inside quoted shell text
 
 [default]
-# Add path-independent commands that always run
-
-# Use captures in section patterns for commands that need selected path
-# [{path:**}]
-# shellcheck {path}
+bin/test

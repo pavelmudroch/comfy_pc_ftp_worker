@@ -4,7 +4,7 @@ slug: upgrade-existing-data-with-versioned-migrations
 title: Upgrade Existing Data with Versioned Migrations
 status: open
 created_at: 2026-07-17T07:51:55Z
-updated_at: 2026-07-17T07:51:55Z
+updated_at: 2026-07-17T09:35:04Z
 dependencies: 0001
 ---
 
@@ -14,11 +14,13 @@ Replace request-time schema creation and scattered DDL with ordered SQLite migra
 
 ## Tasks
 
-1. [ ] Add legacy database migration fixtures
-2. [ ] Implement the migration runner and schema versioning
-3. [ ] Migrate the current schema and command queues
-4. [ ] Remove runtime DDL from application paths
-5. [ ] Add migration backup and failure readiness behavior
+1. [x] Add legacy database migration fixtures
+2. [x] Implement the migration runner and schema versioning
+3. [x] Migrate the current schema and command queues
+4. [x] Remove runtime DDL from application paths
+5. [x] Add migration backup and failure readiness behavior
+6. [x] Return stable migration-not-ready responses from all migration-dependent public endpoints
+7. [ ] Preserve UTC timestamps for database-backed worker commands
 
 ## Task details
 
@@ -97,6 +99,38 @@ Validation:
 
 - Backup, restore, backup-failure, and failed-migration integration tests pass.
 - Restored fixtures retain referenced artifacts and return to the original schema state.
+
+### 6. Return stable migration-not-ready responses from all migration-dependent public endpoints
+
+Finding:
+
+- `DatabaseNotReadyException` is converted to the stable `database_not_ready` response only inside the API dispatcher. A pending or failed schema can therefore make `download_worker.php` fail with an unhandled exception, make `security.php` render an empty token list after its helper swallows the exception, and make the login pages report a generic login failure. API actions that do not open the database, such as `me`, can return success while the schema is pending.
+
+Expected outcome:
+
+- Every public endpoint that depends on migration-managed state reports the same explicit not-ready condition until migrations have completed successfully.
+- No endpoint treats unavailable migration-managed state as an empty successful result or an unrelated application error.
+
+Validation:
+
+- With both pending and failed migration fixtures, verify API, worker-control, worker-download, security-token, and login flows expose a stable not-ready response and do not issue tokens or mutate state.
+- After migrations complete, verify those flows retain their existing successful behavior.
+
+### 7. Preserve UTC timestamps for database-backed worker commands
+
+Finding:
+
+- SQLite stores `comfy_worker_commands.created_at` with `datetime('now')`, which is UTC without an offset. `DatabaseCommandQueue::publicCommand()` passes that value to `strtotime()` without a timezone and then emits it with `gmdate()`. On a host whose PHP `date.timezone` is not UTC, both `created_ts` and `created_at` are shifted by the host offset, unlike the former file queue which used `time()` and `gmdate()` directly.
+
+Expected outcome:
+
+- Command and restart request payloads serialize `created_ts` and `created_at` from the actual SQLite UTC creation time regardless of PHP's configured timezone.
+- The existing command request response shape remains compatible.
+
+Validation:
+
+- Under a non-UTC PHP timezone, enqueue a command and assert its response timestamp and epoch match the UTC `created_at` value stored in SQLite.
+- Confirm restart and ordinary worker-command responses retain their timestamp values in UTC.
 
 ## References
 

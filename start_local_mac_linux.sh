@@ -14,4 +14,4 @@ open_url(){
 }
 echo "ComfyW local server: $URL"
 open_url
-php -S "127.0.0.1:${PORT}" -t .
+php -S "127.0.0.1:${PORT}" -t www
